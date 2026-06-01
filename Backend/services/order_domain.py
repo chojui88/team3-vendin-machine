@@ -47,10 +47,10 @@ class Order:
 
     def verify_stock(self):
         """모든 상품의 재고를 확인합니다. 재고 부족 시 OutOfStockError 발생."""
-        for item_name, qty in self.items.items():
-            stock = self.product_db.get(item_name, {}).get("stock", 0)
+        for id, qty in self.items.items():
+            stock = self.product_db.get(id, {}).get("stock", 0)
             if stock < qty:
-                raise OutOfStockError(item_name)
+                raise OutOfStockError(id)
 
     def confirm(self):
         self.status = OrderStatus.CONFIRMED

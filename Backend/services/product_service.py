@@ -27,8 +27,10 @@ class ProductService:
             {"id": 12,"name": "Dental Floss",   "price": 1000, "stock": 10},
         ]
 
+        
+
     #1. 상품조회
-    def get_all_products(self) -> list:
+    def gall_products(self) -> list:
         #전체 상품
         return self.products
 

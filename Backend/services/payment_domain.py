@@ -64,6 +64,7 @@ class CardPayment(Payment):
         if self.card_balance >= self.amount:
             self.card_balance -= self.amount
             self.status = PaymentStatus.APPROVED
+            manager.decrease_stock(self.amount)
             return True
         self.status = PaymentStatus.DECLINED
         return False
