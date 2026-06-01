@@ -1,1 +1,976 @@
+pip install PyQt5
+python kiosk.py
+"""
+Cosmetic Convenience Kiosk — PyQt5  (improved visibility edition)
+Run:  pip install PyQt5 && python kiosk.py
+"""
 
+import sys
+from datetime import datetime
+from PyQt5.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QStackedWidget,
+    QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
+    QScrollArea, QFrame, QSizePolicy, QSpacerItem
+)
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QSize
+from PyQt5.QtGui import QFont, QPainter, QColor, QPen, QBrush, QPixmap, QPainterPath
+
+# ── Window size ───────────────────────────────────────────────────────────────
+W, H = 540, 860
+
+# ── Palette ───────────────────────────────────────────────────────────────────
+BG         = "#EEF3F8"
+SURFACE    = "#FFFFFF"
+BLUE       = "#5B9EC9"       # stronger blue for active states
+BLUE_LIGHT = "#C5DDF0"       # header / chip fill
+BLUE_MID   = "#88BBD6"       # hover tint
+DARK_BLUE  = "#1E5178"       # price / link text
+NAVY       = "#0F2D45"       # table headers
+RED        = "#D63031"
+AMBER      = "#E17F00"
+GREEN      = "#1E8449"
+TEXT       = "#111111"
+TEXT_MID   = "#333333"
+TEXT_MUTED = "#666666"
+BORDER     = "#BACED8"
+CARD_BG    = "#FAFCFE"
+SIDEBAR_BG = "#D6E8F4"
+SIDEBAR_ACT= "#5B9EC9"
+
+# ── Products ──────────────────────────────────────────────────────────────────
+PRODUCTS = [
+    {"id":1,  "name":"Pocket Tissue",  "price":0,    "emoji":"🧻","category":"TOILETRIES","sold_out":True, "new":False,"discount":False},
+    {"id":2,  "name":"Sunscreen",      "price":6500, "emoji":"🌞","category":"COSMETICS", "sold_out":False,"new":False,"discount":False},
+    {"id":3,  "name":"Makeup Wipes",   "price":5000, "emoji":"🧼","category":"COSMETICS", "sold_out":False,"new":True, "discount":False},
+    {"id":4,  "name":"Lotion",         "price":6000, "emoji":"🧴","category":"TOILETRIES","sold_out":False,"new":False,"discount":True},
+    {"id":5,  "name":"Toothpaste",     "price":4000, "emoji":"🦷","category":"TOILETRIES","sold_out":False,"new":False,"discount":False},
+    {"id":6,  "name":"Bandaid",        "price":3000, "emoji":"🩹","category":"FIRST-AID", "sold_out":False,"new":False,"discount":False},
+    {"id":7,  "name":"Hand Cream",     "price":7000, "emoji":"✋","category":"COSMETICS", "sold_out":False,"new":True, "discount":False},
+    {"id":8,  "name":"Lip Balm",       "price":4500, "emoji":"💄","category":"COSMETICS", "sold_out":False,"new":False,"discount":True},
+    {"id":9,  "name":"Face Mask",      "price":5500, "emoji":"😷","category":"COSMETICS", "sold_out":False,"new":True, "discount":False},
+    {"id":10, "name":"Gauze Pad",      "price":2500, "emoji":"🏥","category":"FIRST-AID", "sold_out":False,"new":False,"discount":False},
+]
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+def lbl(text, size=14, bold=False, color=TEXT, align=Qt.AlignLeft, wrap=False):
+    w = QLabel(text)
+    f = QFont(); f.setPointSize(size); f.setBold(bold)
+    w.setFont(f)
+    w.setStyleSheet(f"color:{color}; background:transparent;")
+    w.setAlignment(align)
+    if wrap:
+        w.setWordWrap(True)
+    return w
+
+def make_btn(text, bg=SURFACE, fg=TEXT, radius=10, size=14, bold=True,
+             border=BORDER, min_h=44, pad="8px 20px"):
+    b = QPushButton(text)
+    f = QFont(); f.setPointSize(size); f.setBold(bold)
+    b.setFont(f)
+    b.setMinimumHeight(min_h)
+    b.setCursor(Qt.PointingHandCursor)
+    hover = BLUE_MID if bg == SURFACE else bg
+    b.setStyleSheet(f"""
+        QPushButton {{
+            background:{bg}; color:{fg};
+            border:2px solid {border};
+            border-radius:{radius}px;
+            padding:{pad};
+        }}
+        QPushButton:hover  {{ background:{hover}; }}
+        QPushButton:pressed {{ background:{BLUE_LIGHT}; }}
+    """)
+    return b
+
+def divider():
+    f = QFrame(); f.setFrameShape(QFrame.HLine)
+    f.setStyleSheet(f"color:{BORDER}; background:{BORDER};")
+    f.setFixedHeight(1)
+    return f
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SCREEN 1 — Welcome
+# ══════════════════════════════════════════════════════════════════════════════
+class WelcomeScreen(QWidget):
+    start = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setStyleSheet("background:#C8DFF0;")
+        self.setCursor(Qt.PointingHandCursor)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+
+        # top bar
+        top = QHBoxLayout()
+        top.setContentsMargins(20, 16, 20, 0)
+        help_l = lbl("Help", 15, bold=True, color="#1E3A52")
+        top.addWidget(help_l)
+        top.addStretch()
+        for flag in ["🇺🇸", "🇰🇷", "🇨🇳"]:
+            fb = QPushButton(flag)
+            fb.setFixedSize(44, 44)
+            fb.setStyleSheet("QPushButton{border:none;background:rgba(255,255,255,200);"
+                             "border-radius:22px;font-size:22px;}"
+                             "QPushButton:hover{background:white;}")
+            fb.setCursor(Qt.PointingHandCursor)
+            top.addWidget(fb)
+        root.addLayout(top)
+        root.addStretch()
+
+        # centre card
+        card = QFrame()
+        card.setFixedWidth(360)
+        card.setStyleSheet("QFrame{background:rgba(255,255,255,230);"
+                           "border-radius:24px;border:none;}")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(48, 52, 48, 44)
+        cl.setSpacing(24)
+        cl.addWidget(lbl("Welcome!", 46, bold=True, color="#0D1F2D", align=Qt.AlignCenter))
+        sub_row = QHBoxLayout()
+        sub_row.setAlignment(Qt.AlignCenter)
+        sub_row.addWidget(lbl("Please Touch to Start", 16, color="#334455", align=Qt.AlignCenter))
+        touch = lbl("👆", 22, align=Qt.AlignCenter)
+        sub_row.addWidget(touch)
+        cl.addLayout(sub_row)
+
+        center = QHBoxLayout()
+        center.addStretch(); center.addWidget(card); center.addStretch()
+        root.addLayout(center)
+        root.addStretch()
+
+    def mousePressEvent(self, _):
+        self.start.emit()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Product card widget
+# ══════════════════════════════════════════════════════════════════════════════
+class ProductCard(QFrame):
+    add_clicked    = pyqtSignal(int)
+    remove_clicked = pyqtSignal(int)
+
+    def __init__(self, product, qty=0):
+        super().__init__()
+        self.product = product
+        self.qty = qty
+        self.setFixedHeight(148)
+        self._build()
+
+    def _build(self):
+        p = self.product
+        sold = p["sold_out"]
+
+        border = BLUE if self.qty > 0 else ("#BBBBBB" if sold else BORDER)
+        bg     = "#F0F0F0" if sold else CARD_BG
+        self.setStyleSheet(f"""
+            ProductCard {{
+                background:{bg}; border:2px solid {border};
+                border-radius:16px;
+            }}
+            ProductCard:hover {{ border:2px solid {BLUE}; background:#EAF4FB; }}
+        """)
+        self.setCursor(Qt.ArrowCursor if sold else Qt.PointingHandCursor)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 12, 14, 10)
+        root.setSpacing(5)
+
+        # ── row 1: emoji + name + badges ──
+        top_row = QHBoxLayout(); top_row.setSpacing(8)
+        emoji_l = lbl(p["emoji"], 26, align=Qt.AlignVCenter)
+        emoji_l.setFixedWidth(36)
+        top_row.addWidget(emoji_l)
+
+        name_l = lbl(p["name"], 14, bold=True,
+                     color="#999999" if sold else TEXT)
+        name_l.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        top_row.addWidget(name_l)
+
+        for badge_txt, badge_bg in ([(" NEW ", "#D63031")] if p["new"] else []) + \
+                                   ([(" SALE ", "#E17F00")] if p["discount"] else []):
+            bl = QLabel(badge_txt)
+            bl.setStyleSheet(f"background:{badge_bg}; color:#fff; border-radius:6px;"
+                             f"font-size:11px; font-weight:bold; padding:2px 6px;")
+            top_row.addWidget(bl)
+        root.addLayout(top_row)
+
+        # ── row 2: price or SOLD OUT ──
+        if sold:
+            root.addWidget(lbl("SOLD OUT", 13, bold=True, color="#999999"))
+            root.addStretch()
+        else:
+            root.addWidget(lbl(f"₩{p['price']:,}", 17, bold=True, color=DARK_BLUE))
+            root.addStretch()
+
+            # ── row 3: qty controls (shown only when qty > 0) ──
+            if self.qty > 0:
+                ctrl = QHBoxLayout(); ctrl.setSpacing(10)
+                minus = QPushButton("−")
+                minus.setFixedSize(32, 32)
+                minus.setStyleSheet(f"QPushButton{{border:2px solid {BORDER};"
+                                    f"border-radius:16px;background:#fff;"
+                                    f"font-size:18px;font-weight:bold;color:#333;}}"
+                                    f"QPushButton:hover{{background:{BLUE_LIGHT};}}")
+                minus.setCursor(Qt.PointingHandCursor)
+                minus.clicked.connect(lambda _, pid=p["id"]: self.remove_clicked.emit(pid))
+
+                qty_l = lbl(str(self.qty), 15, bold=True, color=DARK_BLUE,
+                            align=Qt.AlignCenter)
+                qty_l.setFixedWidth(28)
+
+                plus = QPushButton("+")
+                plus.setFixedSize(32, 32)
+                plus.setStyleSheet(f"QPushButton{{border:none;border-radius:16px;"
+                                   f"background:{BLUE};font-size:18px;font-weight:bold;"
+                                   f"color:#fff;}}"
+                                   f"QPushButton:hover{{background:{DARK_BLUE};}}")
+                plus.setCursor(Qt.PointingHandCursor)
+                plus.clicked.connect(lambda _, pid=p["id"]: self.add_clicked.emit(pid))
+
+                ctrl.addWidget(minus); ctrl.addWidget(qty_l); ctrl.addWidget(plus)
+                ctrl.addStretch()
+                root.addLayout(ctrl)
+
+    def mousePressEvent(self, e):
+        if not self.product["sold_out"]:
+            self.add_clicked.emit(self.product["id"])
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SCREEN 2 — Product listing
+# ══════════════════════════════════════════════════════════════════════════════
+class ProductScreen(QWidget):
+    go_back     = pyqtSignal()
+    go_checkout = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.cart = {}
+        self.active_category = "ALL"
+        self.active_filter   = "ALL"
+        self.setStyleSheet(f"background:{BG};")
+        self._build()
+
+    # ── build ──────────────────────────────────────────────────────────────
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # top bar
+        top_bar = QWidget()
+        top_bar.setStyleSheet(f"background:{SURFACE}; border-bottom:1px solid {BORDER};")
+        top_bar.setFixedHeight(56)
+        tbl = QHBoxLayout(top_bar)
+        tbl.setContentsMargins(14, 0, 14, 0)
+        back = make_btn("◀  Back", radius=20, size=13, bold=True,
+                        bg=SURFACE, fg=DARK_BLUE, border=BORDER, min_h=38, pad="6px 18px")
+        back.setFixedWidth(100)
+        back.clicked.connect(self.go_back)
+        tbl.addWidget(back)
+        tbl.addStretch()
+        help_b = make_btn("Help", radius=20, size=13, bold=True,
+                          bg=SURFACE, fg=DARK_BLUE, border=BORDER, min_h=38, pad="6px 18px")
+        help_b.setFixedWidth(80)
+        tbl.addWidget(help_b)
+        root.addWidget(top_bar)
+
+        # page title
+        title_w = QWidget()
+        title_w.setStyleSheet(f"background:{BG};")
+        title_lay = QVBoxLayout(title_w)
+        title_lay.setContentsMargins(18, 10, 18, 6)
+        title_lay.addWidget(lbl("Cosmetic Convenience", 22, bold=True, color=NAVY))
+        root.addWidget(title_w)
+
+        # filter chips
+        chips_w = QWidget(); chips_w.setStyleSheet(f"background:{BG};")
+        chips_lay = QHBoxLayout(chips_w)
+        chips_lay.setContentsMargins(14, 0, 14, 8)
+        chips_lay.setSpacing(10)
+        self.filter_btns = {}
+        for f in ["ALL", "DISCOUNT", "NEW"]:
+            b = QPushButton(f)
+            bf = QFont(); bf.setPointSize(13); bf.setBold(True)
+            b.setFont(bf)
+            b.setFixedHeight(36)
+            b.setMinimumWidth(80)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _, x=f: self._set_filter(x))
+            self.filter_btns[f] = b
+            chips_lay.addWidget(b)
+        chips_lay.addStretch()
+        self._style_chips()
+        root.addWidget(chips_w)
+
+        # ── body ──
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+
+        # sidebar
+        sidebar = QWidget()
+        sidebar.setFixedWidth(106)
+        sidebar.setStyleSheet(f"background:{SIDEBAR_BG};")
+        sb = QVBoxLayout(sidebar)
+        sb.setContentsMargins(8, 10, 8, 10)
+        sb.setSpacing(6)
+        self.cat_btns = {}
+        cats = [("ALL","☰","ALL"),
+                ("TOILETRIES","💧","TOILETRIES"),
+                ("COSMETICS","✨","COSMETICS"),
+                ("FIRST-AID","🩹","FIRST-AID"),
+                ("SEARCH","🔍","SEARCH")]
+        for label_text, icon, key in cats:
+            b = QPushButton(f"{icon}\n{label_text}")
+            bf = QFont(); bf.setPointSize(10); bf.setBold(True)
+            b.setFont(bf)
+            b.setFixedHeight(74)
+            b.setFixedWidth(90)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _, x=key: self._set_category(x))
+            self.cat_btns[key] = b
+            sb.addWidget(b)
+        sb.addStretch()
+        self._style_cat_btns()
+        body.addWidget(sidebar)
+
+        # product scroll area
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet("background:transparent;")
+        self.grid_container = QWidget()
+        self.grid_container.setStyleSheet("background:transparent;")
+        self.grid_lay = QGridLayout(self.grid_container)
+        self.grid_lay.setContentsMargins(10, 10, 10, 10)
+        self.grid_lay.setSpacing(12)
+        self.grid_lay.setColumnStretch(0, 1)
+        self.grid_lay.setColumnStretch(1, 1)
+        scroll.setWidget(self.grid_container)
+        body.addWidget(scroll)
+        root.addLayout(body, 1)
+
+        # cart bar
+        cart_bar = QWidget()
+        cart_bar.setFixedHeight(66)
+        cart_bar.setStyleSheet(f"background:{SURFACE}; border-top:2px solid {BORDER};")
+        cbl = QHBoxLayout(cart_bar)
+        cbl.setContentsMargins(0, 0, 0, 0)
+        cbl.setSpacing(0)
+
+        self.cart_btn = QPushButton("🛒   CART   0")
+        cf = QFont(); cf.setPointSize(16); cf.setBold(True)
+        self.cart_btn.setFont(cf)
+        self.cart_btn.setStyleSheet(f"QPushButton{{background:transparent;color:{TEXT};"
+                                    f"border:none;padding:0 20px;}}"
+                                    f"QPushButton:hover{{background:{BLUE_LIGHT};}}")
+        self.cart_btn.setCursor(Qt.PointingHandCursor)
+        self.cart_btn.clicked.connect(self.go_checkout)
+        cbl.addWidget(self.cart_btn)
+
+        checkout_b = QPushButton("  💳  CHECKOUT  ")
+        checkout_b.setFont(cf)
+        checkout_b.setStyleSheet(f"QPushButton{{background:{RED};color:#fff;"
+                                 f"border:none;padding:0 24px;}}"
+                                 f"QPushButton:hover{{background:#B02020;}}")
+        checkout_b.setCursor(Qt.PointingHandCursor)
+        checkout_b.clicked.connect(self.go_checkout)
+        cbl.addWidget(checkout_b)
+        root.addWidget(cart_bar)
+
+        self._render_products()
+
+    # ── style helpers ──────────────────────────────────────────────────────
+    def _style_chips(self):
+        for k, b in self.filter_btns.items():
+            if k == self.active_filter:
+                b.setStyleSheet(f"QPushButton{{background:{BLUE};color:#fff;"
+                                f"border:2px solid {BLUE};border-radius:18px;padding:0 16px;}}"
+                                f"QPushButton:hover{{background:{DARK_BLUE};}}")
+            else:
+                b.setStyleSheet(f"QPushButton{{background:{SURFACE};color:{TEXT_MID};"
+                                f"border:2px solid {BORDER};border-radius:18px;padding:0 16px;}}"
+                                f"QPushButton:hover{{background:{BLUE_LIGHT};}}")
+
+    def _style_cat_btns(self):
+        for k, b in self.cat_btns.items():
+            if k == self.active_category:
+                b.setStyleSheet(f"QPushButton{{background:{SIDEBAR_ACT};color:#ffffff;"
+                                f"border:none;border-radius:12px;font-size:10pt;font-weight:bold;}}"
+                                f"QPushButton:hover{{background:{DARK_BLUE};}}")
+            else:
+                b.setStyleSheet(f"QPushButton{{background:transparent;color:{NAVY};"
+                                f"border:none;border-radius:12px;font-size:10pt;font-weight:bold;}}"
+                                f"QPushButton:hover{{background:{BLUE_MID};}}")
+
+    def _set_filter(self, f):
+        self.active_filter = f
+        self._style_chips(); self._render_products()
+
+    def _set_category(self, cat):
+        self.active_category = cat
+        self._style_cat_btns(); self._render_products()
+
+    def _render_products(self):
+        while self.grid_lay.count():
+            item = self.grid_lay.takeAt(0)
+            if item.widget(): item.widget().deleteLater()
+
+        filtered = PRODUCTS[:]
+        if self.active_category not in ("ALL", "SEARCH"):
+            filtered = [p for p in filtered if p["category"] == self.active_category]
+        if self.active_filter == "DISCOUNT":
+            filtered = [p for p in filtered if p["discount"]]
+        elif self.active_filter == "NEW":
+            filtered = [p for p in filtered if p["new"]]
+
+        for i, p in enumerate(filtered):
+            card = ProductCard(p, self.cart.get(p["id"], 0))
+            card.add_clicked.connect(self._add)
+            card.remove_clicked.connect(self._remove)
+            self.grid_lay.addWidget(card, i // 2, i % 2)
+
+        self._update_cart_btn()
+
+    def _add(self, pid):
+        self.cart[pid] = self.cart.get(pid, 0) + 1
+        self._render_products()
+
+    def _remove(self, pid):
+        if self.cart.get(pid, 0) > 0:
+            self.cart[pid] -= 1
+            if self.cart[pid] == 0:
+                del self.cart[pid]
+        self._render_products()
+
+    def _update_cart_btn(self):
+        total = sum(self.cart.values())
+        self.cart_btn.setText(f"🛒   CART   {total}")
+
+    def reset(self):
+        self.cart = {}
+        self.active_category = "ALL"
+        self.active_filter   = "ALL"
+        self._style_chips(); self._style_cat_btns()
+        self._render_products()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SCREEN 3 — Order & payment method
+# ══════════════════════════════════════════════════════════════════════════════
+class OrderScreen(QWidget):
+    go_back   = pyqtSignal()
+    pay_card  = pyqtSignal()
+    pay_cash  = pyqtSignal()
+    timed_out = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.cart = {}
+        self.secs = 100
+        self.timer = QTimer()
+        self.timer.timeout.connect(self._tick)
+        self.setStyleSheet(f"background:{SURFACE};")
+        self._build()
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # top nav
+        nav = QWidget()
+        nav.setStyleSheet(f"background:{SURFACE}; border-bottom:1px solid {BORDER};")
+        nav.setFixedHeight(54)
+        nl = QHBoxLayout(nav)
+        nl.setContentsMargins(14, 0, 16, 0)
+        back = make_btn("◀◀  Back", bg=SURFACE, fg=DARK_BLUE, border=BORDER,
+                        radius=20, size=13, bold=True, min_h=38, pad="6px 18px")
+        back.setFixedWidth(110)
+        back.clicked.connect(self.go_back)
+        nl.addWidget(back)
+        nl.addStretch()
+        self.timer_lbl = lbl("Time Remaining:  100s", 14, bold=True, color=RED)
+        nl.addWidget(self.timer_lbl)
+        root.addWidget(nav)
+
+        # title section
+        title_w = QWidget(); title_w.setStyleSheet(f"background:{BG};")
+        tl = QVBoxLayout(title_w)
+        tl.setContentsMargins(20, 18, 20, 14)
+        tl.addWidget(lbl("Order Details and Payment", 20, bold=True,
+                         color=NAVY, align=Qt.AlignCenter))
+        tl.addWidget(lbl("Please check the order details and select a payment method.",
+                         13, color=TEXT_MUTED, align=Qt.AlignCenter))
+        root.addWidget(title_w)
+
+        # table wrapper
+        tbl_outer = QFrame()
+        tbl_outer.setStyleSheet(f"background:{SURFACE}; border:2px solid {BORDER};"
+                                f"border-radius:14px;")
+        tbl_outer_lay = QVBoxLayout(tbl_outer)
+        tbl_outer_lay.setContentsMargins(0, 0, 0, 0)
+        tbl_outer_lay.setSpacing(0)
+
+        # header row
+        hdr = QWidget()
+        hdr.setStyleSheet(f"background:{BLUE_LIGHT}; border-radius:12px 12px 0 0;")
+        hdr.setFixedHeight(44)
+        hl = QHBoxLayout(hdr)
+        hl.setContentsMargins(16, 0, 16, 0)
+        for txt, stretch in [("Item Name", 4), ("Qty", 1), ("Price", 2)]:
+            hl.addWidget(lbl(txt, 13, bold=True, color=NAVY,
+                             align=Qt.AlignCenter), stretch)
+        tbl_outer_lay.addWidget(hdr)
+
+        # rows container
+        self.rows_widget = QWidget()
+        self.rows_widget.setStyleSheet("background:transparent;")
+        self.rows_lay = QVBoxLayout(self.rows_widget)
+        self.rows_lay.setContentsMargins(0, 0, 0, 0)
+        self.rows_lay.setSpacing(0)
+        tbl_outer_lay.addWidget(self.rows_widget)
+
+        tbl_scroll = QScrollArea()
+        tbl_scroll.setWidgetResizable(True)
+        tbl_scroll.setFrameShape(QFrame.NoFrame)
+        tbl_scroll.setWidget(tbl_outer)
+        tbl_scroll.setFixedHeight(220)
+        tbl_scroll.setStyleSheet("background:transparent;")
+
+        content = QWidget(); content.setStyleSheet(f"background:{BG};")
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(16, 0, 16, 0)
+        cl.addWidget(tbl_scroll)
+        root.addWidget(content)
+
+        # summary bar
+        summary = QFrame()
+        summary.setStyleSheet(f"background:{BLUE_LIGHT}; border-radius:14px;")
+        sl = QHBoxLayout(summary)
+        sl.setContentsMargins(24, 14, 24, 14)
+        self.qty_lbl   = lbl("0",  18, bold=True, color=NAVY, align=Qt.AlignCenter)
+        self.total_lbl = lbl("₩0", 22, bold=True, color=RED,  align=Qt.AlignRight)
+        left_v = QVBoxLayout()
+        left_v.addWidget(lbl("Order Quantity", 13, bold=True, color=NAVY))
+        left_v.addWidget(self.qty_lbl)
+        right_v = QVBoxLayout()
+        right_v.addWidget(lbl("Order Amount", 13, bold=True, color=NAVY, align=Qt.AlignRight))
+        right_v.addWidget(self.total_lbl)
+        sl.addLayout(left_v); sl.addStretch(); sl.addLayout(right_v)
+
+        summ_wrap = QWidget(); summ_wrap.setStyleSheet(f"background:{BG};")
+        sw = QVBoxLayout(summ_wrap); sw.setContentsMargins(16, 10, 16, 10)
+        sw.addWidget(summary)
+        root.addWidget(summ_wrap)
+
+        # pay buttons
+        pay_wrap = QWidget(); pay_wrap.setStyleSheet(f"background:{BG};")
+        pw = QHBoxLayout(pay_wrap); pw.setContentsMargins(16, 0, 16, 20); pw.setSpacing(16)
+
+        for label_text, icon, sig in [("Pay by Card","💳",self.pay_card),
+                                      ("Pay by Cash","💵",self.pay_cash)]:
+            card_btn = QFrame()
+            card_btn.setStyleSheet(f"QFrame{{background:{SURFACE};border:2px solid {BORDER};"
+                                   f"border-radius:16px;}}"
+                                   f"QFrame:hover{{background:{BLUE_LIGHT};"
+                                   f"border:2px solid {BLUE};}}")
+            card_btn.setCursor(Qt.PointingHandCursor)
+            sig_ref = sig
+            card_btn.mousePressEvent = lambda _, s=sig_ref: s.emit()
+            vl = QVBoxLayout(card_btn)
+            vl.setAlignment(Qt.AlignCenter)
+            vl.setSpacing(8)
+            ic = QLabel(icon)
+            ic.setAlignment(Qt.AlignCenter)
+            ic.setStyleSheet("font-size:42px; background:transparent;")
+            ic.setFixedHeight(56)
+            vl.addWidget(ic)
+            vl.addWidget(lbl(label_text, 15, bold=True, color=NAVY, align=Qt.AlignCenter))
+            card_btn.setFixedHeight(110)
+            pw.addWidget(card_btn)
+
+        root.addWidget(pay_wrap)
+        root.addStretch()
+
+    def load(self, cart):
+        self.cart = cart
+        self.secs = 100
+        self.timer_lbl.setText("Time Remaining:  100s")
+        self.timer.start(1000)
+        self._render_rows()
+
+    def _tick(self):
+        self.secs -= 1
+        self.timer_lbl.setText(f"Time Remaining:  {self.secs}s")
+        if self.secs <= 0:
+            self.timer.stop(); self.timed_out.emit()
+
+    def _render_rows(self):
+        while self.rows_lay.count():
+            w = self.rows_lay.takeAt(0)
+            if w.widget(): w.widget().deleteLater()
+
+        id_map = {p["id"]: p for p in PRODUCTS}
+        items = [(id_map[pid], qty) for pid, qty in self.cart.items()]
+
+        if not items:
+            row = QWidget(); row.setStyleSheet("background:transparent;")
+            rl = QHBoxLayout(row)
+            rl.addWidget(lbl("Cart is empty", 14, color=TEXT_MUTED, align=Qt.AlignCenter))
+            self.rows_lay.addWidget(row)
+        else:
+            for i, (p, qty) in enumerate(items):
+                row = QWidget()
+                bg = SURFACE if i % 2 == 0 else "#F5F9FC"
+                row.setStyleSheet(f"background:{bg}; border-bottom:1px solid {BORDER};")
+                rl = QHBoxLayout(row); rl.setContentsMargins(16, 10, 16, 10)
+                rl.addWidget(lbl(p["name"], 14, color=TEXT), 4)
+                rl.addWidget(lbl(str(qty), 14, bold=True, color=DARK_BLUE,
+                                 align=Qt.AlignCenter), 1)
+                rl.addWidget(lbl(f"₩{p['price']*qty:,}", 14, bold=True, color=DARK_BLUE,
+                                 align=Qt.AlignRight), 2)
+                self.rows_lay.addWidget(row)
+
+        id_map = {p["id"]: p for p in PRODUCTS}
+        total_qty = sum(self.cart.values())
+        total_amt = sum(id_map[pid]["price"] * qty for pid, qty in self.cart.items())
+        self.qty_lbl.setText(str(total_qty))
+        self.total_lbl.setText(f"₩{total_amt:,}")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SCREEN 4/5 — Card / Cash payment
+# ══════════════════════════════════════════════════════════════════════════════
+class PaymentScreen(QWidget):
+    go_back = pyqtSignal()
+    confirm = pyqtSignal(bool)
+
+    def __init__(self, mode="card"):
+        super().__init__()
+        self.mode = mode
+        self.setStyleSheet(f"background:{SURFACE};")
+        self._build()
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # nav
+        nav = QWidget()
+        nav.setStyleSheet(f"background:{SURFACE}; border-bottom:1px solid {BORDER};")
+        nav.setFixedHeight(54)
+        nl = QHBoxLayout(nav); nl.setContentsMargins(14, 0, 16, 0)
+        back = make_btn("◀◀  Back", bg=SURFACE, fg=DARK_BLUE, border=BORDER,
+                        radius=20, size=13, bold=True, min_h=38, pad="6px 18px")
+        back.setFixedWidth(110)
+        back.clicked.connect(self.go_back)
+        nl.addWidget(back); nl.addStretch()
+        nl.addWidget(lbl("Time Remaining:  100s", 14, bold=True, color=RED))
+        root.addWidget(nav)
+
+        # header band
+        hband = QWidget()
+        hband.setStyleSheet(f"background:{BLUE_LIGHT};")
+        hband.setFixedHeight(64)
+        hbl = QHBoxLayout(hband); hbl.setAlignment(Qt.AlignCenter)
+        title = "Card Payment" if self.mode == "card" else "Cash Payment"
+        hbl.addWidget(lbl(title, 20, bold=True, color=NAVY, align=Qt.AlignCenter))
+        root.addWidget(hband)
+
+        # body
+        body = QVBoxLayout()
+        body.setContentsMargins(32, 28, 32, 28)
+        body.setSpacing(18)
+        body.setAlignment(Qt.AlignCenter)
+
+        if self.mode == "card":
+            main_txt = "Please insert the card into the card slot\nwith the IC chip facing the correct direction."
+            icon_txt = "💳"
+            warn_txt = ("Do not insert any foreign objects other than the card.\n\n"
+                        "If any attached objects or foreign materials are inserted "
+                        "together with the card, it may cause sensor malfunction "
+                        "or damage to the machine.")
+        else:
+            main_txt = "Please insert cash into the cash slot."
+            icon_txt = "💵"
+            warn_txt = ("Only paper bills are accepted.\n\n"
+                        "Please do not insert foreign objects, damaged bills, "
+                        "folded bills, or wet bills into the machine, "
+                        "as this may cause malfunction or damage.")
+
+        body.addWidget(lbl(main_txt, 15, color=TEXT_MID, align=Qt.AlignCenter, wrap=True))
+
+        # icon box
+        icon_frame = QFrame()
+        icon_frame.setFixedSize(300, 180)
+        icon_frame.setStyleSheet(f"background:{BG}; border-radius:16px; border:2px solid {BORDER};")
+        ifl = QVBoxLayout(icon_frame)
+        ifl.setAlignment(Qt.AlignCenter)
+        ic = QLabel(icon_txt)
+        ic.setAlignment(Qt.AlignCenter)
+        ic.setStyleSheet("font-size:80px; background:transparent;")
+        ic.setFixedHeight(100)
+        ifl.addWidget(ic)
+        body.addWidget(icon_frame, 0, Qt.AlignCenter)
+
+        warn_l = lbl(warn_txt, 12, color=TEXT_MUTED, align=Qt.AlignCenter, wrap=True)
+        warn_l.setMaximumWidth(460)
+        body.addWidget(warn_l, 0, Qt.AlignCenter)
+
+        confirm_b = make_btn("✔   Confirm Payment", bg=DARK_BLUE, fg="#ffffff",
+                             radius=14, size=15, bold=True, border=DARK_BLUE, min_h=52)
+        confirm_b.clicked.connect(lambda: self.confirm.emit(True))
+        body.addWidget(confirm_b)
+
+        err_b = make_btn("Simulate Error", bg="#EEEEEE", fg="#555555",
+                         radius=14, size=13, bold=False, border="#CCCCCC", min_h=44)
+        err_b.clicked.connect(lambda: self.confirm.emit(False))
+        body.addWidget(err_b)
+
+        root.addLayout(body)
+        root.addStretch()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SCREEN 6/7 — Success / Fail
+# ══════════════════════════════════════════════════════════════════════════════
+class ResultScreen(QWidget):
+    done = pyqtSignal()
+
+    def __init__(self, success=True):
+        super().__init__()
+        self.success = success
+        self.secs = 5
+        self.timer = QTimer(); self.timer.timeout.connect(self._tick)
+        self.setStyleSheet(f"background:{BG};")
+        self._build()
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setAlignment(Qt.AlignCenter)
+        root.setSpacing(24)
+
+        card = QFrame()
+        card.setFixedWidth(360)
+        card.setStyleSheet(f"QFrame{{background:{SURFACE}; border:2px solid {BORDER};"
+                           f"border-radius:24px;}}")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(44, 48, 44, 44)
+        cl.setSpacing(16)
+        cl.setAlignment(Qt.AlignCenter)
+
+        # icon circle
+        icon_w = QLabel("✔" if self.success else "⚠")
+        icon_w.setAlignment(Qt.AlignCenter)
+        icon_w.setFixedSize(72, 72)
+        icon_w.setStyleSheet(
+            f"background:{'#1E8449' if self.success else '#D63031'};"
+            "color:#ffffff; border-radius:36px;"
+            "font-size:34px; font-weight:bold;")
+        cl.addWidget(icon_w, 0, Qt.AlignCenter)
+
+        cl.addWidget(lbl(
+            "Payment Successful!" if self.success else "Payment Failed!",
+            22, bold=True, color=TEXT, align=Qt.AlignCenter))
+        cl.addWidget(lbl(
+            "Thank you for your payment." if self.success
+            else "An error occurred during the transaction.",
+            14, color=TEXT_MUTED, align=Qt.AlignCenter))
+
+        root.addWidget(card)
+        self.redirect_lbl = lbl("Redirecting to homepage in 5s", 14,
+                                color=TEXT_MUTED, align=Qt.AlignCenter)
+        root.addWidget(self.redirect_lbl)
+
+    def start(self):
+        self.secs = 5
+        self.redirect_lbl.setText("Redirecting to homepage in 5s")
+        self.timer.start(1000)
+
+    def _tick(self):
+        self.secs -= 1
+        self.redirect_lbl.setText(f"Redirecting to homepage in {self.secs}s")
+        if self.secs <= 0:
+            self.timer.stop(); self.done.emit()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SCREEN 8 — Receipt
+# ══════════════════════════════════════════════════════════════════════════════
+class ReceiptScreen(QWidget):
+    done = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setStyleSheet(f"background:{BLUE};")
+        self._build()
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setAlignment(Qt.AlignCenter)
+        root.setSpacing(20)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet("background:transparent;")
+        scroll.setFixedWidth(340)
+        scroll.setMaximumHeight(620)
+
+        self.receipt_frame = QFrame()
+        self.receipt_frame.setStyleSheet("background:#F8F6F0; border-radius:4px;")
+        self.receipt_lay = QVBoxLayout(self.receipt_frame)
+        self.receipt_lay.setContentsMargins(26, 22, 26, 22)
+        self.receipt_lay.setSpacing(4)
+        scroll.setWidget(self.receipt_frame)
+        root.addWidget(scroll, 0, Qt.AlignCenter)
+
+        done_b = make_btn("Done", bg=SURFACE, fg=DARK_BLUE, radius=24,
+                          size=15, bold=True, border=BORDER, min_h=48)
+        done_b.setFixedWidth(180)
+        done_b.clicked.connect(self.done)
+        root.addWidget(done_b, 0, Qt.AlignCenter)
+
+    def _mono(self, text, size=11, bold=False, align=Qt.AlignLeft, color="#222222"):
+        w = QLabel(text)
+        f = QFont("Courier New", size); f.setBold(bold)
+        w.setFont(f)
+        w.setStyleSheet(f"color:{color}; background:transparent;")
+        w.setAlignment(align)
+        return w
+
+    def _receipt_row(self, left, right, bold=False, color="#222222"):
+        row = QWidget(); row.setStyleSheet("background:transparent;")
+        rl = QHBoxLayout(row); rl.setContentsMargins(0, 2, 0, 2)
+        rl.addWidget(self._mono(left, bold=bold, color=color))
+        rl.addStretch()
+        rl.addWidget(self._mono(right, bold=bold, align=Qt.AlignRight, color=color))
+        return row
+
+    def load(self, cart):
+        while self.receipt_lay.count():
+            item = self.receipt_lay.takeAt(0)
+            if item.widget(): item.widget().deleteLater()
+
+        now = datetime.now()
+        self.receipt_lay.addWidget(self._mono("GUARDIAN", 13, bold=True))
+        self.receipt_lay.addWidget(self._mono("FLOOR 1, 317 Convergence Building", 10))
+        self.receipt_lay.addWidget(self._mono("Hanyang University ERICA", 10))
+        self.receipt_lay.addWidget(divider())
+        self.receipt_lay.addWidget(self._receipt_row(
+            now.strftime("%Y/%m/%d"), now.strftime("%I:%M %p")))
+        self.receipt_lay.addWidget(divider())
+
+        id_map = {p["id"]: p for p in PRODUCTS}
+        total = 0
+        for pid, qty in cart.items():
+            p = id_map[pid]; amt = p["price"] * qty; total += amt
+            self.receipt_lay.addWidget(
+                self._receipt_row(f"{qty}  {p['name']}", f"₩{amt:,}"))
+
+        if not cart:
+            self.receipt_lay.addWidget(self._mono("(no items)", 10, color="#888"))
+
+        self.receipt_lay.addWidget(divider())
+        self.receipt_lay.addWidget(
+            self._receipt_row("TOTAL", f"₩{total:,}", bold=True))
+        self.receipt_lay.addWidget(divider())
+
+        cash_in = ((total // 1000) + 1) * 1000 + 4000
+        change  = cash_in - total
+        self.receipt_lay.addWidget(self._receipt_row("Cash",   f"₩{cash_in:,}"))
+        self.receipt_lay.addWidget(self._receipt_row("Change", f"₩{change:,}"))
+
+        sep = QLabel("=" * 34)
+        sep.setFont(QFont("Courier New", 10))
+        sep.setStyleSheet("color:#aaa; background:transparent;")
+        self.receipt_lay.addWidget(sep)
+        self.receipt_lay.addWidget(
+            self._mono("THANK YOU",       12, bold=True, align=Qt.AlignCenter))
+        self.receipt_lay.addWidget(
+            self._mono("HAVE A NICE DAY!", 12, bold=True, align=Qt.AlignCenter))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Main Window
+# ══════════════════════════════════════════════════════════════════════════════
+class KioskWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Cosmetic Convenience Kiosk")
+        self.setFixedSize(W, H)
+        self.setStyleSheet(f"background:{BG};")
+
+        self.stack = QStackedWidget()
+        self.setCentralWidget(self.stack)
+
+        self.welcome  = WelcomeScreen()
+        self.products = ProductScreen()
+        self.order    = OrderScreen()
+        self.card_pay = PaymentScreen("card")
+        self.cash_pay = PaymentScreen("cash")
+        self.success  = ResultScreen(True)
+        self.fail     = ResultScreen(False)
+        self.receipt  = ReceiptScreen()
+
+        for s in [self.welcome, self.products, self.order,
+                  self.card_pay, self.cash_pay,
+                  self.success, self.fail, self.receipt]:
+            self.stack.addWidget(s)
+
+        self.welcome.start.connect(lambda: self.stack.setCurrentWidget(self.products))
+        self.products.go_back.connect(lambda: self.stack.setCurrentWidget(self.welcome))
+        self.products.go_checkout.connect(self._go_order)
+        self.order.go_back.connect(lambda: self.stack.setCurrentWidget(self.products))
+        self.order.pay_card.connect(self._go_card)
+        self.order.pay_cash.connect(self._go_cash)
+        self.order.timed_out.connect(self._reset)
+        self.card_pay.go_back.connect(lambda: self.stack.setCurrentWidget(self.order))
+        self.card_pay.confirm.connect(self._payment_result)
+        self.cash_pay.go_back.connect(lambda: self.stack.setCurrentWidget(self.order))
+        self.cash_pay.confirm.connect(self._payment_result)
+        self.success.done.connect(self._go_receipt)
+        self.fail.done.connect(self._reset)
+        self.receipt.done.connect(self._reset)
+
+        self.stack.setCurrentWidget(self.welcome)
+
+    def _go_order(self):
+        self.order.load(self.products.cart)
+        self.stack.setCurrentWidget(self.order)
+
+    def _go_card(self):
+        self.order.timer.stop()
+        self.stack.setCurrentWidget(self.card_pay)
+
+    def _go_cash(self):
+        self.order.timer.stop()
+        self.stack.setCurrentWidget(self.cash_pay)
+
+    def _payment_result(self, ok):
+        screen = self.success if ok else self.fail
+        screen.start()
+        self.stack.setCurrentWidget(screen)
+
+    def _go_receipt(self):
+        self.receipt.load(self.products.cart)
+        self.stack.setCurrentWidget(self.receipt)
+
+    def _reset(self):
+        self.products.reset()
+        self.stack.setCurrentWidget(self.welcome)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    win = KioskWindow()
+    win.show()
+    sys.exit(app.exec_())
