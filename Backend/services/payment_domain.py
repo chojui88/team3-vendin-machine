@@ -5,6 +5,8 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from enum import Enum
 
+
+from Backend.services.product_service import ProductService
 from payment_exceptions import (
     InsufficientFundsError,
     InsufficientCashError,
@@ -12,6 +14,8 @@ from payment_exceptions import (
     OrderAlreadyProcessedError,
 )
 from order_domain import Order, OrderStatus
+
+manager = ProductService() 
 
 
 class PaymentStatus(Enum):
@@ -91,6 +95,7 @@ class CashPayment(Payment):
         if self.cash_inserted >= self.amount:
             self.change_due = self.cash_inserted - self.amount
             self.status = PaymentStatus.APPROVED
+            manager.decrease_stock(self.amount)
             return True
         self.status = PaymentStatus.DECLINED
         return False
