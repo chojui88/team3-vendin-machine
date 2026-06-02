@@ -77,7 +77,7 @@ class ShoppingCart:
         for product_id, qty in self.cart.items():
             self.product_service.decrease_stock(product_id, qty)
         
-        # 3번 팀원에게 넘겨줄 데이터 (이제 상품명이 아니라 ID로 전달됨)
+        # 3번 팀원에게 넘겨줄 데이터 (ID로 전달됨)
         final_data = {
             "items": self.cart.copy(),
             "total_price": total_amount
@@ -91,3 +91,12 @@ class ShoppingCart:
         self.clear_cart()
         
         return final_data
+    
+    def restore_cart_items(self, failed_items: dict):
+        """결제 실패 시 깎였던 재고를 다시 원상복구하는 함수"""
+        
+        # 실패한 장바구니 데이터(final_data["items"])를 받아서 1번 팀원 창고에 다시 채워 넣음
+        for product_id, qty in failed_items.items():
+            self.product_service.restock(product_id, qty)
+            
+        print("알림: 결제 실패로 인해 장바구니 물품 재고가 모두 원상복구됐어.")
